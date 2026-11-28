@@ -147,7 +147,9 @@ int currentUlt = -1;
 
 // Yield for another ULT to execute by operate Cooperative Context Switching
 void ultYield() {
-    swapcontext(&ultContexts[currentUlt], &ultSchedulerContext);
+    if (swapcontext(&ultContexts[currentUlt], &ultSchedulerContext) == -1) {
+        throw runtime_error("ULT swapcontext failed");
+    }
 }
 #endif
 
@@ -158,11 +160,6 @@ void roundRobinUltEntry() {
     // Finished RR
     ultFinished[0] = true;
 }
-// Normal function follows the structure required for Windows Fiber API
-void CALLBACK roundRobinUltFiber(void*) {
-    roundRobinUltEntry();
-    SwitchToFiber(ultSchedulerContext);
-}
 
 // Priority Scheduling
 void priorityUltEntry() {
@@ -171,11 +168,18 @@ void priorityUltEntry() {
     // Finished PS
     ultFinished[1] = true;
 }
+
+#ifdef _WIN32
 // Normal function follows the structure required for Windows Fiber API
+void CALLBACK roundRobinUltFiber(void*) {
+    roundRobinUltEntry();
+    SwitchToFiber(ultSchedulerContext);
+}
 void CALLBACK priorityUltFiber(void*) {
     priorityUltEntry();
     SwitchToFiber(ultSchedulerContext);
 }
+#endif
 
 #ifdef _WIN32
 RunResult runUserLevelThreads() {
@@ -230,13 +234,9 @@ RunResult runUserLevelThreads() {
     void (*entries[2])() = {roundRobinUltEntry, priorityUltEntry};
     for (int i = 0; i < 2; ++i) {
 
-        ultContexts[i] = CreateFiber(
-            ULT_STACK_SIZE,
-            entries[i],
-            nullptr
-        );
-
-        getcontext(&ultContexts[i]);
+        if (getcontext(&ultContexts[i]) == -1) {
+            throw runtime_error("getcontext failed");
+        }
         ultContexts[i].uc_stack.ss_sp = ultStacks[i].data();
         ultContexts[i].uc_stack.ss_size = ultStacks[i].size();
         ultContexts[i].uc_stack.ss_flags = 0;
@@ -251,7 +251,9 @@ RunResult runUserLevelThreads() {
         if (!ultFinished[next]) {
             currentUlt = next;
 
-            swapcontext(&ultSchedulerContext, &ultContexts[next]);
+            if (swapcontext(&ultSchedulerContext, &ultContexts[next]) == -1) {
+                throw runtime_error("Scheduler swapcontext failed");
+            }
         }
         // Change the index to the other ULT by differentiating 1 with next
         next = 1 - next;
@@ -271,7 +273,6 @@ struct KltArgument {
     ostringstream* stream;
 };
 
-// 
 void* kltEntry(void* rawArgument) {
     auto* argument = static_cast<KltArgument*>(rawArgument);
     runModule(argument->module, *argument->stream);

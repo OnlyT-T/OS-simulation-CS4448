@@ -24,3 +24,8 @@
     + Process and Thread have different purposes inside OS (Process for resource management, Thread for
       Scheduling & Dispatching), so basically Process cannot stay inside Thread in our system.
 4. The system is compatible for both Window and Linux since they have different libraries as API to work with the OS.
+
+> Terminal command to run the project on MacOS<br>
+
+`clang++ -std=c++17 -D_XOPEN_SOURCE=700 -Wall -Wextra \
+-pthread -Iinclude src/main.cpp -o build/os_simulator`
